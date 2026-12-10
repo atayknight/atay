@@ -302,13 +302,14 @@ const encDoc=o=>{const b=new TextEncoder().encode(JSON.stringify(o));let x="";b.
 const decDoc=t=>{const x=atob(t.replace(/-/g,"+").replace(/_/g,"/"));return JSON.parse(new TextDecoder().decode(Uint8Array.from(x,c=>c.charCodeAt(0))))};
 const DW={fr:{d:"Devis",f:"Facture",no:"N°",dt:"Date",val:"Valable jusqu’au",to:"Client",from:"Prestataire",desc:"Désignation",q:"Qté",u:"Prix unitaire",a:"Montant",sub:"Sous-total",tot:"Total",ht:"Total HT",tva:"TVA {n} %",ttc:"Total TTC",fm:"Total premier mois",then:"Puis {x} / mois",dep:"Acompte à la commande ({n} %)",paid:"Déjà réglé",due:"Reste à payer",when:"Délai souhaité",note:"Notes",terms:"Conditions",t1:"Acompte de {n} % à la commande, solde à la livraison des fichiers finaux.",t2:"Devis valable 30 jours à compter de sa date.",t3:"Paiement par virement bancaire.",sign:"Bon pour accord · date, nom et signature",pay:"Règlement",rib:"RIB",ice:"ICE",idf:"IF",tp:"TP",ae:"N° AE",rc:"RC",st:"Auto-entrepreneur",tvaNo:"TVA non applicable : auto-entrepreneur",thx:"Merci pour votre confiance.",code:"Code de bienvenue",print:"Enregistrer en PDF",back:"Retour",mkF:"Créer la facture",save:"Enregistrer le client",due2:"À régler à réception."},
  en:{d:"Quote",f:"Invoice",no:"No.",dt:"Date",val:"Valid until",to:"Client",from:"From",desc:"Description",q:"Qty",u:"Unit price",a:"Amount",sub:"Subtotal",tot:"Total",ht:"Total excl. VAT",tva:"VAT {n}%",ttc:"Total incl. VAT",fm:"First month total",then:"Then {x} / month",dep:"Deposit to start ({n}%)",paid:"Already paid",due:"Balance due",when:"Timing",note:"Notes",terms:"Terms",t1:"{n}% deposit to start, balance on delivery of the final files.",t2:"This quote is valid for 30 days from its date.",t3:"Payment by bank transfer.",sign:"Accepted · date, name and signature",pay:"Payment",rib:"Bank account",ice:"ICE",idf:"Tax ID (IF)",tp:"TP",ae:"AE no.",rc:"RC",st:"Auto-entrepreneur",tvaNo:"VAT not applicable: auto-entrepreneur",thx:"Thank you for your trust.",code:"Welcome code",print:"Save as PDF",back:"Back",mkF:"Make the invoice",save:"Save client",due2:"Payable on receipt."}};
-const isAyoub=()=>!!store.get("atq:gh");
+const isAyoub=()=>false; /* owner tools now live behind a login at gallery.atayknight.com/studio */
+const crmAdd=async()=>"";
 
 /* ---------- real PDF files (A4, logo, everything) ---------- */
 const LIBS=["https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js","https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"];
 const loadJS=u=>new Promise((ok,no)=>{const e=document.createElement("script");e.src=u;e.onload=ok;e.onerror=no;document.head.appendChild(e)});
 let libP=null;const pdfLibs=()=>libP||(libP=(async()=>{for(const u of LIBS)await loadJS(u)})().catch(e=>{libP=null;throw e}));
-const docUrl=o=>"https://atayknight.com/p/#doc="+encDoc(o);
+const docUrl=o=>"https://atayknight.com/quote/#doc="+encDoc(o);
 async function makePdf(o){await pdfLibs();try{await document.fonts.ready}catch(e){}
  const host=document.createElement("div");host.style.cssText="position:fixed;left:-12000px;top:0;width:794px;pointer-events:none";host.innerHTML=docHTML(o);document.body.appendChild(host);
  const pg=host.firstElementChild;await Promise.all([...pg.querySelectorAll("img")].map(i=>i.decode?i.decode().catch(()=>0):0));
@@ -381,214 +382,12 @@ function circleSheet(l){const T=(k,v)=>tr(l,k,v),sh=document.createElement("div"
   <p class="w-cn">${T("cNote")}</p><button type="button" class="q-close">OK</button></div>`;
  document.body.appendChild(sh);sh.addEventListener("click",e=>{if(e.target===sh||e.target.closest(".q-close"))sh.remove()});$(".q-close",sh).focus()}
 
-/* ======================================================================
-   LINK MAKER (Ayoub)   atayknight.com/quote/#edit
-   Prices, offers and client discounts live in public/quote/prices.json (main branch) on GitHub; Cloudflare redeploys on every save.
-   Saving writes that file with Ayoub's own GitHub key (kept only in his browser).
-   ====================================================================== */
-const hist=()=>{try{return JSON.parse(store.get("atq:hist3")||"[]")}catch(e){return[]}};
-const GH={repo:"atayknight/atay",branch:"main",path:"public/quote/prices.json"};
-const b64u=s=>btoa(unescape(encodeURIComponent(s))),u64=s=>decodeURIComponent(escape(atob(s.replace(/\s/g,""))));
-async function publish(change,why){const tok=store.get("atq:gh");if(!tok)throw new Error("token");
- const api=`https://api.github.com/repos/${GH.repo}/contents/${GH.path}`,h={Authorization:"Bearer "+tok,Accept:"application/vnd.github+json"};
- const r=await fetch(api+"?ref="+GH.branch+"&t="+Date.now(),{headers:h,cache:"no-store"});
- if(r.status===401||r.status===403)throw new Error("auth");
- let sha,cur=snapshot();if(r.ok){const j=await r.json();sha=j.sha;try{cur=JSON.parse(u64(j.content))}catch(e){}}else if(r.status!==404)throw new Error("net");
- change(cur);
- const w=await fetch(api,{method:"PUT",headers:{...h,"Content-Type":"application/json"},body:JSON.stringify({message:why,content:b64u(JSON.stringify(cur,null,1)+"\n"),branch:GH.branch,sha})});
- if(w.status===401||w.status===403||w.status===404)throw new Error("auth");if(!w.ok)throw new Error("net");applyData(cur);return cur}
-
-/* ---------- private client list (Atay Circle) ----------
-   Lives in a PRIVATE GitHub repo (atayknight/atay-clients · clients.json), read and written with Ayoub's key.
-   Until that repo exists it is kept in this browser only. The public site only ever gets "k…" keys and a project count. */
-const CRM={repo:"atayknight/atay-clients",branch:"main",path:"clients.json"};
-async function crmGet(){const tok=store.get("atq:gh");const local=()=>{try{return JSON.parse(store.get("atq:crm")||"null")||{clients:[]}}catch(e){return{clients:[]}}};
- if(!tok)return{data:local(),where:"local"};
- try{const r=await fetch(`https://api.github.com/repos/${CRM.repo}/contents/${CRM.path}?ref=${CRM.branch}&t=${Date.now()}`,{headers:{Authorization:"Bearer "+tok,Accept:"application/vnd.github+json"},cache:"no-store"});
-  if(r.ok){const j=await r.json();return{data:JSON.parse(u64(j.content)),sha:j.sha,where:"gh"}}
-  if(r.status===404){const rr=await fetch(`https://api.github.com/repos/${CRM.repo}`,{headers:{Authorization:"Bearer "+tok,Accept:"application/vnd.github+json"},cache:"no-store"});
-   if(rr.ok)return{data:local(),where:"gh-new"}}
- }catch(e){}
- return{data:local(),where:"local"}}
-async function crmPut(box,why){store.set("atq:crm",JSON.stringify(box.data));
- if(box.where==="gh"||box.where==="gh-new"){const tok=store.get("atq:gh");
-  const w=await fetch(`https://api.github.com/repos/${CRM.repo}/contents/${CRM.path}`,{method:"PUT",headers:{Authorization:"Bearer "+tok,Accept:"application/vnd.github+json","Content-Type":"application/json"},body:JSON.stringify({message:why,content:b64u(JSON.stringify(box.data,null,1)+"\n"),branch:CRM.branch,sha:box.sha})});
-  if(w.ok){const j=await w.json();box.sha=j.content&&j.content.sha;box.where="gh"}else throw new Error("crm")}
- /* publish only anonymous keys + project counts so client links show the right level */
- const map={};box.data.clients.forEach(c=>{const k=lkey(c.n);if(k&&(c.pr||[]).length)map[k]={p:c.pr.length}});
- if(store.get("atq:gh"))await publish(d=>{d.loyal=map},"Update Atay Circle levels");else LOYAL=map}
-async function crmAdd(c,pr){const box=await crmGet(),k=ckey(c.n||"");if(!k)return"Add a name first";
- let x=box.data.clients.find(y=>ckey(y.n)===k);if(!x){x={id:Date.now().toString(36),n:c.n.trim(),co:c.co||"",ph:c.ph||"",em:c.em||"",ad:c.ad||"",ice:c.ice||"",note:"",since:todayISO(),pr:[]};box.data.clients.push(x)}
- else["em","ad","ice","co","ph"].forEach(f=>{if(c[f]&&!x[f])x[f]=c[f]});
- if(pr&&!x.pr.some(p=>p.t===pr.t))x.pr.push(pr);
- try{await crmPut(box,"Client: "+x.n);return box.where==="gh"?`${x.n} saved to your clients.`:`${x.n} saved on this device. Set up the private client file to see it everywhere.`}catch(e){return"Saved on this device, but GitHub said no. Check the client file setup."}}
-function maker(){de.setAttribute("dir","ltr");de.setAttribute("lang","en");document.title="Devis & facture · Atay Studio";app.className="mk";
- let mkt="",disc=0;
- const DSEG=[0,5,10,15,20];
- app.innerHTML=`<header class="w-top"><span class="q-brand">${ICON}<b>Atay Studio</b></span></header>
- <div class="mk-wrap"><h1>Devis &amp; facture</h1><p class="mk-sub">Make a devis or a facture for a client, then save it as a PDF or send it.</p>
-  <div class="mk-act"><button type="button" class="mk-btn mk-pri" data-open="doc">+ New devis / facture</button></div>
-  <div hidden><i class="e-hn"></i>
-  <div class="mk-sale" hidden></div>
-  <section class="mk-card"><label class="mk-f"><span>Client name</span><input class="mk-c" placeholder="e.g. Kenza" autocomplete="off" autocapitalize="words"></label>
-   <div class="mk-f"><span>Discount for this client</span><div class="mk-seg mk-ds">${DSEG.map(d=>`<button type="button" data-d="${d}" aria-pressed="${d===0}">${d?d+"%":"None"}</button>`).join("")}<input class="mk-dn" type="number" min="0" max="90" placeholder="Other %" aria-label="Other discount"></div>
-    <p class="mk-hint mk-dh">Saved with the client’s name, so the link stays short.</p></div>
-   <p class="mk-link"><span>Their link</span><b>atayknight.com/p/</b></p>
-   <details class="mk-more"><summary>Prices shown</summary><div class="mk-seg">${[["","Auto"],["ma","Morocco DH"],["eu","Europe €"],["us","USA $"]].map(([v,t])=>`<button type="button" data-m="${v}" aria-pressed="${v===""}">${t}</button>`).join("")}</div>
-    <p class="mk-hint">Auto shows DH to clients in Morocco, € in Europe and the rest of the world, $ in the Americas.</p></details></section>
-  <div class="mk-act"><button type="button" class="mk-btn mk-pri" data-act="wa">${WA_I} Send on WhatsApp</button><button type="button" class="mk-btn" data-act="copy">Copy link</button><button type="button" class="mk-btn mk-gh" data-act="open">Preview</button></div>
-  <p class="mk-gh-st"></p></div>
- </div><div class="e-toast" role="status" aria-live="polite"></div><div class="e-modal" hidden></div>`;
- const inp=$(".mk-c"),url=()=>"https://"+LINK(inp.value)+(mkt&&inp.value.trim()?"@"+mkt:mkt?"#@"+mkt:"");
- const setDisc=d=>{disc=Math.max(0,Math.min(90,+d||0));$$(".mk-ds button").forEach(b=>b.setAttribute("aria-pressed",+b.dataset.d===disc&&(DSEG.includes(disc))));if(!DSEG.includes(disc))$(".mk-dn").value=disc;else $(".mk-dn").value=""};
- const showLink=()=>{$(".mk-link b").textContent=url().replace("https://","");const k=lkey(inp.value),v=CLIENTS[k]??CLIENTS[ckey(inp.value)];if(k&&v!=null&&!inp._touchedDisc)setDisc(v)};
- inp.addEventListener("input",()=>{inp._touchedDisc=false;showLink()});
- const toast=(t,ms)=>{const el=$(".e-toast");el.textContent=t;el.classList.add("on");clearTimeout(el._t);el._t=setTimeout(()=>el.classList.remove("on"),ms||2800)};
- const hn=()=>{$(".e-hn").textContent=hist().length||""};hn();
- const ghState=()=>{$(".mk-gh-st").innerHTML=store.get("atq:gh")?`<span class="mk-dot ok"></span>GitHub connected: price changes and discounts save to your site. <button type="button" class="mk-a" data-open="gh">Change</button>`:`<span class="mk-dot"></span>To save price changes and discounts, <button type="button" class="mk-a" data-open="gh">connect GitHub</button> once.`};ghState();
- const saleBox=()=>{const s=activeSale(),b=$(".mk-sale");b.hidden=!s;if(s)b.innerHTML=`🎁 Offer on now: <b>${s.pct}% off</b>${s.until?" until "+fmtD(s.until,"en"):""}. Clients see it unless they have their own discount.`};saleBox();
- const copy=t=>{if(navigator.clipboard&&isSecureContext)navigator.clipboard.writeText(t).catch(()=>fb(t));else fb(t)};
- const fb=t=>{const ta=document.createElement("textarea");ta.value=t;ta.style.cssText="position:fixed;opacity:0";document.body.appendChild(ta);ta.select();try{document.execCommand("copy")}catch(e){}ta.remove()};
- function remember(u){const n=inp.value.trim()||"(no name)";const h=hist().filter(x=>x.url!==u);h.unshift({c:n,d:new Date().toISOString().slice(0,10),url:u,disc});store.set("atq:hist3",JSON.stringify(h.slice(0,80)));hn()}
- const msg=u=>{const n=inp.value.trim();return `${n?"Hi "+n+"! ":"Hi! "}Here is your project link from Atay Studio. Pick a package or build your own, and you'll see the price straight away:\n${u}`};
- const errMsg=e=>e.message==="token"?"Connect GitHub first to save it":e.message==="auth"?"GitHub said no: check your key in “connect GitHub”":"Couldn’t reach GitHub. Try again in a moment";
- async function saveDisc(){const k=lkey(inp.value),old=ckey(inp.value);if(!k){if(disc){toast("Add the client’s name to give a discount");return false}return true}
-  if((CLIENTS[k]??CLIENTS[old]??0)===disc)return true;
-  try{const nm=JSON.parse(store.get("atq:names")||"{}");nm[k]=inp.value.trim();store.set("atq:names",JSON.stringify(nm))}catch(e){}
-  if(!store.get("atq:gh")){connect("To save a client discount, connect GitHub once.");return false}
-  toast("Saving the discount…",8000);
-  try{await publish(d=>{d.clients=d.clients||{};delete d.clients[old];if(disc)d.clients[k]=disc;else delete d.clients[k]},"Update a client discount");toast(disc?`${disc}% saved for ${inp.value.trim()}. Live in about a minute.`:"Discount removed");return true}
-  catch(e){toast(errMsg(e));return false}}
- app.onclick=async e=>{const t=e.target;
-  const m=t.closest("[data-m]");if(m){mkt=m.dataset.m;$$("[data-m]").forEach(b=>b.setAttribute("aria-pressed",b===m));showLink();return}
-  const d=t.closest(".mk-ds [data-d]");if(d){inp._touchedDisc=true;setDisc(d.dataset.d);return}
-  const a=t.closest("[data-act]");if(a){const u=url();const w=a.dataset.act==="wa"||a.dataset.act==="open"?window.open("about:blank","_blank"):null;
-   const ok=await saveDisc();if(!ok){if(w)w.close();return}remember(u);
-   if(a.dataset.act==="copy"){copy(u);toast("Link copied")}
-   if(a.dataset.act==="open"&&w)w.location=u;
-   if(a.dataset.act==="wa"&&w)w.location="https://wa.me/?text="+encodeURIComponent(msg(u));return}
-  const op=t.closest("[data-open]");if(op){const k=op.dataset.open;k==="prices"?prices():k==="gh"?connect():k==="crm"?clients():k==="doc"?docMaker():sent()}};
- app.addEventListener("input",e=>{if(e.target.matches(".mk-dn")){inp._touchedDisc=true;disc=Math.max(0,Math.min(90,+e.target.value||0));$$(".mk-ds button").forEach(b=>b.setAttribute("aria-pressed",false))}});
- setTimeout(docMaker,0);
- function sheet(html){const md=$(".e-modal");md.hidden=false;md.innerHTML=`<div class="e-mc" role="dialog" aria-modal="true">${html}</div>`;md.onclick=e=>{if(e.target===md||e.target.closest("[data-x]"))md.hidden=true};const mc=md.firstElementChild;mc.close=()=>{md.hidden=true};return mc}
- function sent(){const h=hist();sheet(`<div class="e-mh"><b>Sent links</b><button type="button" class="e-ic" data-x aria-label="Close">×</button></div>
-  ${h.length?`<ul class="e-hl">${h.map(x=>`<li><div><b>${esc(x.c)}${x.disc?` <em class="mk-pill">−${x.disc}%</em>`:""}</b><span>${esc(x.d)} · ${esc(x.url.replace("https://",""))}</span></div><button type="button" class="mk-btn mk-sm" data-cp="${esc(x.url)}">Copy</button></li>`).join("")}</ul>`:`<p class="mk-hint">Links you send or copy appear here.</p>`}`).addEventListener("click",e=>{const c=e.target.closest("[data-cp]");if(c){copy(c.dataset.cp);toast("Link copied")}})}
- function connect(why){const has=!!store.get("atq:gh");
-  const m=sheet(`<div class="e-mh"><b>Connect GitHub</b><button type="button" class="e-ic" data-x aria-label="Close">×</button></div>
-   ${why?`<p class="mk-warn">${esc(why)}</p>`:""}<p class="mk-hint">Your prices live in a small file on your website. A GitHub key lets this page update that file for you. The key stays only in this browser. Do this once on each device you use.</p>
-   <ol class="mk-steps"><li>Open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub → New fine-grained token</a> (signed in as atayknight).</li>
-   <li>Name it <b>Atay prices</b>, expiration <b>1 year</b>.</li><li>Repository access: <b>Only select repositories</b> → <b>atay</b> and <b>atay-clients</b>.</li>
-   <li>Permissions → Repository → <b>Contents: Read and write</b>.</li><li>Generate, copy the key and paste it here.</li></ol>
-   <label class="mk-pr mk-key2"><span>GitHub key</span><input type="text" class="mk-tok" name="gh-key-x" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" style="-webkit-text-security:disc;font-family:var(--mono)" placeholder="${has?"Saved. Paste a new one to replace it":"github_pat_…"}" autocomplete="off"></label>
-   <div class="mk-act"><button type="button" class="mk-btn mk-pri" data-save>Save and test</button>${has?`<button type="button" class="mk-btn mk-gh" data-forget>Disconnect</button>`:""}</div>`);
-  m.addEventListener("click",async e=>{if(e.target.closest("[data-forget]")){store.set("atq:gh","");try{localStorage.removeItem("atq:gh")}catch(_){ }m.close();ghState();toast("Disconnected");return}
-   if(!e.target.closest("[data-save]"))return;const v=$(".mk-tok",m).value.replace(/\s+/g,"");if(v.length<20){toast("Paste the whole key (it starts with github_pat_)");return}
-   toast("Testing the key…",8000);let r;
-   try{r=await fetch(`https://api.github.com/repos/${GH.repo}`,{headers:{Authorization:"Bearer "+v,Accept:"application/vnd.github+json"},cache:"no-store"})}catch(_){toast("Couldn’t reach GitHub. Check your internet and try again.",6000);return}
-   if(r.status===401){toast("GitHub doesn’t recognise this key. Copy it again with the copy button and paste it whole.",7000);return}
-   if(r.status===404||r.status===403){toast("This key can’t see the atay repository. In the key settings, add atay under Repository access.",7000);return}
-   const j=r.ok?await r.json().catch(()=>null):null;
-   if(j&&j.permissions&&j.permissions.push===false){toast("This key can only read. Set Contents to Read and write.",7000);return}
-   if(!r.ok){toast("GitHub answered "+r.status+". Try again in a moment.",6000);return}
-   store.set("atq:gh",v);m.close();ghState();toast("Connected. You can now save prices, discounts and clients.",4000)})}
- async function clients(){const m=sheet(`<div class="e-mh"><b>Clients · Atay Circle</b><button type="button" class="e-ic" data-x aria-label="Close">×</button></div><p class="mk-hint">Loading…</p>`);
-  const box=await crmGet();let q="";
-  const tot=c=>{const o={};(c.pr||[]).forEach(p=>o[p.c]=(o[p.c]||0)+(+p.a||0));return Object.entries(o).map(([c,a])=>money(a,c,"en")).join(" + ")||"—"};
-  const paint=()=>{const L=box.data.clients.filter(c=>!q||(c.n+" "+(c.co||"")).toLowerCase().includes(q)).sort((a,b)=>(b.pr||[]).length-(a.pr||[]).length);
-   m.innerHTML=`<div class="e-mh"><b>Clients · Atay Circle</b><button type="button" class="e-ic" data-x aria-label="Close">×</button></div>
-   ${box.where==="local"?`<div class="mk-warn">Saved in this browser only. To keep your client list private and on every device: <a href="https://github.com/new?name=atay-clients&visibility=private&description=Atay%20Studio%20clients%20(private)" target="_blank" rel="noopener">create a private repo named atay-clients</a>, then add it to your “Atay prices” key (<a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener">GitHub keys</a> → Repository access → add atay-clients). Reopen this panel after.</div>`:`<p class="mk-hint">🔒 Private: stored in your private GitHub repo atay-clients. Client links only see a level, never names or amounts. <a href="https://clients.atayknight.com" target="_blank" rel="noopener">Open the full clients dashboard ↗</a></p>`}
-   <div class="mk-cr"><input class="mk-q" placeholder="Search a client" value="${esc(q)}"><button type="button" class="mk-btn mk-pri mk-sm" data-c="new">+ Client</button></div>
-   <div class="mk-tl">${TIERS.map((x,i)=>`<span class="mk-tg t${i}">${TN[i][0]} ${i?`· ${x.p}+ projects · −${x.d}%`:`· welcome −${WELCOME.pct}%`}</span>`).join("")}</div>
-   <ul class="mk-crm">${L.map(c=>{const n=(c.pr||[]).length,t=tierOf(n),nx=TIERS[t+1];return `<li data-id="${c.id}"><div class="mk-ch"><b>${esc(c.n)}</b>${c.co?`<span>${esc(c.co)}</span>`:""}<em class="mk-tg t${t}">${TN[t][0]}</em></div>
-    <p>${n} project${n===1?"":"s"} · ${tot(c)}${nx?` · ${Math.max(0,nx.p-n)} to ${TN[t+1][0]}`:""}${c.ph?` · ${esc(c.ph)}`:""}${c.em?` · ${esc(c.em)}`:""}</p>
-    ${(c.pr||[]).length?`<ol>${c.pr.slice().reverse().slice(0,4).map(p=>`<li>${esc(p.d)} · ${esc(p.t)} · ${money(+p.a||0,p.c,"en")}</li>`).join("")}</ol>`:""}
-    <div class="mk-ca"><button type="button" class="mk-btn mk-sm mk-pri" data-c="pr">+ Project</button><button type="button" class="mk-btn mk-sm" data-c="link">Send link</button><button type="button" class="mk-btn mk-sm mk-gh" data-c="ed">Edit</button></div></li>`}).join("")||`<li class="mk-hint">No clients yet. Add one, or open a client’s invoice request and tap “Save client”.</li>`}</ul>`;
-   $(".mk-q",m).addEventListener("input",e=>{q=e.target.value.toLowerCase();const p=e.target.selectionStart;paint();const i=$(".mk-q",m);i.focus();i.setSelectionRange(p,p)})};
-  const form=(c)=>{const isNew=!c;c=c||{n:"",co:"",ph:"",em:"",ad:"",ice:"",note:""};
-   m.innerHTML=`<div class="e-mh"><b>${isNew?"New client":esc(c.n)}</b><button type="button" class="e-ic" data-c="list" aria-label="Back">←</button></div>
-   <div class="mk-biz">${[["n","Name (as in their link)"],["co","Company"],["ph","Phone / WhatsApp"],["em","Email"],["ad","Address"],["ice","ICE"]].map(([k,t])=>`<label class="mk-pr"><span>${t}</span><input data-f="${k}" value="${esc(c[k]||"")}"></label>`).join("")}</div>
-   <label class="mk-pr"><span>Notes</span><textarea data-f="note" rows="3">${esc(c.note||"")}</textarea></label>
-   ${!isNew&&(c.pr||[]).length?`<h4>Projects</h4><ul class="e-hl">${c.pr.map((p,i)=>`<li><div><b>${esc(p.t)}</b><span>${esc(p.d)} · ${money(+p.a||0,p.c,"en")}</span></div><button type="button" class="mk-btn mk-sm" data-rp="${i}">Remove</button></li>`).join("")}</ul>`:""}
-   <div class="mk-act"><button type="button" class="mk-btn mk-pri" data-c="save">Save</button>${!isNew?`<button type="button" class="mk-btn mk-gh" data-c="del">Delete client</button>`:""}</div>`;m._cur=c;m._new=isNew};
-  const prForm=c=>{m.innerHTML=`<div class="e-mh"><b>New project · ${esc(c.n)}</b><button type="button" class="e-ic" data-c="list" aria-label="Back">←</button></div>
-   <div class="mk-biz"><label class="mk-pr"><span>What</span><input data-p="t" placeholder="e.g. Social Starter, November"></label><label class="mk-pr"><span>Date</span><input type="date" data-p="d" value="${todayISO()}"></label>
-   <label class="mk-pr"><span>Amount</span><input type="number" min="0" data-p="a"></label><label class="mk-pr"><span>Currency</span><select data-p="c"><option>MAD</option><option>EUR</option><option>USD</option></select></label></div>
-   <p class="mk-hint">Each project moves the client toward the next Atay Circle level. A monthly package: add one per month.</p><div class="mk-act"><button type="button" class="mk-btn mk-pri" data-c="prsave">Add project</button></div>`;m._cur=c};
-  const save=async why=>{toast("Saving…",8000);try{await crmPut(box,why);toast(box.where==="gh"?"Saved. Client levels update on your site in about a minute.":"Saved on this device.")}catch(e){toast("Saved on this device. GitHub said no for the private file.")}};
-  m.addEventListener("click",async e=>{const b=e.target.closest("[data-c],[data-rp]");if(!b)return;const li=e.target.closest("[data-id]"),c=li?box.data.clients.find(x=>x.id===li.dataset.id):m._cur;
-   const a=b.dataset.c;
-   if(b.dataset.rp!=null){c.pr.splice(+b.dataset.rp,1);await save("Remove project");form(c);return}
-   if(a==="list")return paint();if(a==="new")return form(null);if(a==="ed")return form(c);if(a==="pr")return prForm(c);
-   if(a==="link"){m.close();inp.value=c.n;inp._touchedDisc=false;showLink();inp.focus();return}
-   if(a==="save"){const v={};$$("[data-f]",m).forEach(i=>v[i.dataset.f]=i.value.trim());if(!v.n){toast("Add a name");return}
-    if(m._new){if(box.data.clients.some(x=>ckey(x.n)===ckey(v.n))){toast("That name is already in your clients");return}box.data.clients.push({id:Date.now().toString(36),since:todayISO(),pr:[],...v})}else Object.assign(c,v);
-    await save("Client: "+v.n);paint();return}
-   if(a==="del"){if(!confirm("Delete "+c.n+" and their projects from your list?"))return;box.data.clients=box.data.clients.filter(x=>x!==c);await save("Remove client");paint();return}
-   if(a==="prsave"){const v={};$$("[data-p]",m).forEach(i=>v[i.dataset.p]=i.value.trim());if(!v.t||!(+v.a>=0)){toast("Add what and the amount");return}
-    c.pr=c.pr||[];c.pr.push({d:v.d||todayISO(),t:v.t,a:+v.a||0,c:v.c});const n=c.pr.length,t=tierOf(n);await save("Project for "+c.n);paint();
-    if(TIERS[t].p===n&&t>0)toast(`🎉 ${c.n} is now ${TN[t][0]}: −${TIERS[t].d}% on their next projects.`,5000)}});
-  paint()}
- function docMaker(){const m=sheet(`<div class="e-mh"><b>Quote / invoice</b><button type="button" class="e-ic" data-x aria-label="Close">×</button></div>
-   <p class="mk-hint">Fill in the client and the lines, then tap Create to see it and save it as a PDF.</p>
-   <div class="mk-seg mk-dt"><button type="button" data-t="d" aria-pressed="true">Devis</button><button type="button" data-t="f" aria-pressed="false">Facture</button></div>
-   <div class="mk-biz"><label class="mk-pr"><span>Client or company</span><input data-o="n"></label><label class="mk-pr"><span>ICE</span><input data-o="ice"></label><label class="mk-pr"><span>Address</span><input data-o="ad"></label><label class="mk-pr"><span>Email</span><input data-o="em"></label>
-   <label class="mk-pr"><span>Currency</span><select data-o="c"><option>MAD</option><option>EUR</option><option>USD</option></select></label><label class="mk-pr"><span>Language</span><select data-o="l"><option value="fr">Français</option><option value="en">English</option></select></label></div>
-   <h4>Lines</h4><div class="mk-lines"></div><button type="button" class="mk-btn mk-sm" data-ln>+ Line</button>
-   <div class="mk-row3"><label class="mk-pr"><span>Discount %</span><input type="number" min="0" max="90" data-o="dp" value="0"></label><label class="mk-pr"><span>Deposit %</span><input type="number" min="0" max="100" data-o="dep" value="${DEPOSIT}"></label><label class="mk-pr mk-fo"><span>Already paid</span><input type="number" min="0" data-o="pd" value="0"></label><label class="mk-pr mk-fo"><span>Invoice no.</span><input data-o="no" value="${faNo(faNext(new Date().getFullYear()),new Date().getFullYear())}"></label></div>
-   <div class="mk-act mk-stick"><button type="button" class="mk-btn mk-pri" data-mk>Create</button></div>`);
-  let t="d";const addLn=()=>{const d=document.createElement("div");d.className="mk-ln";d.innerHTML=`<input placeholder="Description" data-l="d"><input type="number" min="1" value="1" data-l="q" aria-label="Qty"><input type="number" min="0" placeholder="Unit price" data-l="u" aria-label="Unit price">`;$(".mk-lines",m).appendChild(d)};addLn();addLn();
-  const fo=()=>$$(".mk-fo",m).forEach(x=>x.hidden=t!=="f");fo();
-  m.addEventListener("click",e=>{const b=e.target.closest("[data-t]");if(b){t=b.dataset.t;$$("[data-t]",m).forEach(x=>x.setAttribute("aria-pressed",x===b));fo();return}
-   if(e.target.closest("[data-ln]"))return addLn();
-   if(!e.target.closest("[data-mk]"))return;const o={};$$("[data-o]",m).forEach(i=>o[i.dataset.o]=i.value.trim());
-   const li=$$(".mk-ln",m).map(r=>({d:$('[data-l="d"]',r).value.trim(),q:+$('[data-l="q"]',r).value||1,u:+$('[data-l="u"]',r).value||0})).filter(x=>x.d);
-   if(!li.length){toast("Add at least one line");return}
-   const y=new Date().getFullYear(),dt=todayISO();let no;
-   if(t==="f"){no=o.no||faNo(faNext(y),y);faUse(no)}else no="DEV-"+dt.slice(2).replace(/-/g,"")+"-"+Math.random().toString(36).slice(2,6).toUpperCase();
-   m.close();showDoc({t,no,dt,l:o.l,c:o.c,cl:{n:o.n,ice:o.ice,ad:o.ad,em:o.em},li,dp:+o.dp||0,dlab:o.l==="en"?"Discount":"Remise",dep:+o.dep||0,pd:+o.pd||0})})}
- function prices(){const mk=["ma","eu","us"],D=snapshot();
-  const cell=(m,path)=>{const v=path.split(".").reduce((o,k)=>o&&o[k],D[m]);return `<td><input type="number" min="0" step="10" data-mk="${m}" data-p="${path}" value="${v??""}" aria-label="${m} ${path}"></td>`};
-  const row=(name,path)=>`<tr><td>${name}</td>${mk.map(m=>cell(m,path)).join("")}</tr>`;
-  const cl=Object.entries(D.clients||{});let NM={};try{NM=JSON.parse(store.get("atq:names")||"{}")}catch(e){}
-  const s=D.sale||{};
-  const m=sheet(`<div class="e-mh"><b>Prices &amp; offers</b><button type="button" class="e-ic" data-x aria-label="Close">×</button></div>
-   <h4>Offer for everyone</h4><p class="mk-hint">A discount on every client link, for example during Ramadan or a launch. Leave it at 0 for no offer. A client’s own discount replaces it.</p>
-   <div class="mk-row3"><label class="mk-pr"><span>Discount %</span><input type="number" min="0" max="90" data-sale="pct" value="${s.pct||0}"></label><label class="mk-pr"><span>Ends on <small>optional</small></span><input type="date" data-sale="until" value="${esc(s.until||"")}"></label><label class="mk-pr"><span>Name <small>optional</small></span><input type="text" data-sale="name" placeholder="e.g. Ramadan offer" value="${esc(s.name||"")}"></label></div>
-   ${cl.length?`<h4>Client discounts</h4><ul class="e-hl mk-cl">${cl.map(([k,v])=>`<li><div><b>${esc(NM[k]||(/^k[0-9a-z]+$/.test(k)?"Client "+k.slice(1,6):k.replace(/-/g," ")))}</b></div><em class="mk-pill">−${v}%</em><button type="button" class="mk-btn mk-sm" data-rm="${esc(k)}">Remove</button></li>`).join("")}</ul>`:""}
-   <h4>Welcome offer <small>after a booked call</small></h4><p class="mk-hint">New clients who book a discovery call get this discount on their first month. They see it on the Book a call section and it is applied in their price.</p>
-   <div class="mk-row3"><label class="mk-pr"><span>Discount %</span><input type="number" min="0" max="90" data-wel value="${(D.welcome||WELCOME).on?(D.welcome||WELCOME).pct:0}"></label></div>
-   <h4>Atay Circle <small>loyalty levels</small></h4><p class="mk-hint">Clients move up after a number of projects (each month of a monthly package counts as one). Log projects in Clients.</p>
-   <div class="mk-tw"><table class="mk-tb mk-ed mk-tier"><thead><tr><th></th><th>After projects</th><th>Discount %</th></tr></thead><tbody>${(D.tiers||TIERS).slice(1).map((x,i)=>`<tr><td>${TN[i+1][0]}</td><td><input type="number" min="1" data-tp="${i+1}" value="${x.p}"></td><td><input type="number" min="0" max="90" data-td="${i+1}" value="${x.d}"></td></tr>`).join("")}</tbody></table></div>
-   <h4>Your business details <small>on quotes and invoices</small></h4><p class="mk-hint">Shown on every devis and facture. This file is public, so only add what you would print on an invoice.</p>
-   <div class="mk-biz">${[["name","Business name"],["owner","Your name"],["addr","Address"],["tel","Phone"],["mail","Email"],["ice","ICE"],["idf","IF (identifiant fiscal)"],["tp","Taxe professionnelle (TP)"],["status","Status (e.g. Auto-entrepreneur)"],["rc","RC (if any)"],["rib","RIB (bank account)"],["tva","VAT % (0 if not charged)"]].map(([k,t])=>`<label class="mk-pr"><span>${t}</span><input type="${k==="tva"?"number":"text"}" data-biz="${k}" value="${esc((D.biz||BIZ)[k]??"")}"></label>`).join("")}</div>
-   <h4>Deposit to start</h4><label class="mk-pr"><span>% of the total</span><input type="number" min="0" max="100" data-dep value="${D.deposit}"></label>
-   <h4>Prices</h4><p class="mk-hint">Morocco in DH, Europe in €, USA in $. Packages show their saving against the single prices automatically.</p>
-   <div class="mk-tw"><table class="mk-tb mk-ed"><thead><tr><th></th><th>DH</th><th>€</th><th>$</th></tr></thead><tbody>
-   <tr class="mk-th"><td colspan="4">Packages</td></tr>${Object.keys(PK).map(k=>row(PK[k].n[0]+(PK[k].mo?" /month":""),"pk."+k)).join("")}
-   <tr class="mk-th"><td colspan="4">Filming</td></tr>${ORDER.filter(k=>SV[k].m==="f").map(k=>row(SV[k].n[0]+" /"+SV[k].u[0][0],k)).join("")}
-   <tr class="mk-th"><td colspan="4">Remote</td></tr>${ORDER.filter(k=>SV[k].m==="r").map(k=>row(SV[k].n[0]+" /"+SV[k].u[0][0],k)).join("")}
-   <tr class="mk-th"><td colspan="4">Extras</td></tr>${Object.keys(XT).map(x=>row(XT[x].n[0],"x."+x)).join("")}
-   </tbody></table></div>
-   <div class="mk-act mk-stick"><button type="button" class="mk-btn mk-pri" data-save>Save and publish</button></div>`);
-  const rmd=new Set();
-  m.addEventListener("click",async e=>{const rm=e.target.closest("[data-rm]");if(rm){rmd.add(rm.dataset.rm);rm.closest("li").remove();return}
-   if(!e.target.closest("[data-save]"))return;
-   if(!store.get("atq:gh")){connect("To publish prices, connect GitHub once.");return}
-   const sale={pct:+($('[data-sale="pct"]',m).value)||0,until:$('[data-sale="until"]',m).value||"",name:$('[data-sale="name"]',m).value.trim()};
-   const dep=Math.max(0,Math.min(100,+$("[data-dep]",m).value||0));
-   const vals=$$("[data-mk]",m).map(i=>[i.dataset.mk,i.dataset.p,+i.value]).filter(x=>x[2]>0);
-   toast("Publishing…",9000);
-   const wel=Math.max(0,Math.min(90,+$("[data-wel]",m).value||0));
-   const tiers=[{p:0,d:0},...[1,2,3].map(i=>({p:Math.max(1,+$(`[data-tp="${i}"]`,m).value||1),d:Math.max(0,Math.min(90,+$(`[data-td="${i}"]`,m).value||0))}))];
-   const biz={};$$("[data-biz]",m).forEach(i=>biz[i.dataset.biz]=i.dataset.biz==="tva"?Math.max(0,+i.value||0):i.value.trim());
-   try{await publish(d=>{d.welcome={pct:wel,on:wel>0?1:0};d.tiers=tiers;d.biz=biz;d.sale=sale;d.deposit=dep;d.clients=d.clients||{};rmd.forEach(k=>delete d.clients[k]);
-     vals.forEach(([mk,p,v])=>{d[mk]=d[mk]||JSON.parse(JSON.stringify(PR[mk]));const ks=p.split(".");let o=d[mk];for(let i=0;i<ks.length-1;i++)o=o[ks[i]]=o[ks[i]]||{};o[ks.at(-1)]=v})},"Update prices and offers");
-    m.close();saleBox();toast("Published. Live on your site in about a minute.",4000)}catch(err){toast(errMsg(err))}})}
-}
 
 /* ---------- router ---------- */
 function route(){let h=decodeURIComponent(location.hash.slice(1)||"");
- if(h==="edit")return maker();
+ if(h==="edit"){/* the devis & facture tool moved behind a login; carry this device's invoice numbering across */
+  const o={};try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(/^atq:(fa\d{4}|hist3|names)$/.test(k))o[k]=localStorage.getItem(k)}}catch(e){}
+  return location.replace("https://gallery.atayknight.com/studio/devis"+(Object.keys(o).length?"#import="+encDoc(o):""))}
  if(/^doc=/.test(location.hash.slice(1))){try{const o=decDoc(location.hash.slice(5));theme();app.className="dv-solo";document.title=o.no+" · Atay Studio";return showDoc(o,true)}catch(e){}}
  /* the public price planner is retired: clients contact Ayoub for a quote */
  return location.replace("/#book");
